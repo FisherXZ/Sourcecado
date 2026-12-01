@@ -302,4 +302,20 @@ describe("SettingsPage", () => {
     expect(sourcing).toBeEnabled();
     expect(buddy).toBeEnabled();
   });
+
+  it("keeps the owl sound switch when the settings did not load", async () => {
+    window.localStorage.removeItem("sourcecado.mascot.sound.v1");
+    api.getSettings.mockRejectedValue(new Error("down"));
+    api.getConnectors.mockResolvedValue({ connectors: [] });
+
+    render(<SettingsPage />);
+    await screen.findByRole("alert");
+
+    const box = screen.getByRole("checkbox", { name: "Play owl sounds" });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(window.localStorage.getItem("sourcecado.mascot.sound.v1")).toBe("0");
+    window.localStorage.removeItem("sourcecado.mascot.sound.v1");
+  });
 });

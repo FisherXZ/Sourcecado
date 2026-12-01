@@ -55,6 +55,12 @@ if (typeof HTMLElement !== "undefined") {
     configurable: true,
     value: () => {},
   });
+  // jsdom has no canvas and logs an error on each getContext call. The owl
+  // mascot draws nothing when there is no context.
+  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    value: () => null,
+  });
 }
 
 afterEach(cleanup);
