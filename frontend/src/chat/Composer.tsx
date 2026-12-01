@@ -8,6 +8,7 @@ import {
   type MutableRefObject,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
   type SyntheticEvent,
 } from "react";
 
@@ -41,6 +42,7 @@ export function Composer({
   onDraftChange,
   boundPerson = null,
   restoreRef,
+  perch = null,
 }: {
   readonly initialDraft: string;
   readonly onDraftChange: (draft: string) => void;
@@ -48,6 +50,8 @@ export function Composer({
   readonly boundPerson?: ActivePerson | null;
   /** Filled with a function that puts an edited message's chips and files back. */
   readonly restoreRef?: MutableRefObject<((restore: ComposerRestore) => void) | null>;
+  /** Decoration that sits on the top edge of the box. */
+  readonly perch?: ReactNode;
 }) {
   const aui = useAui();
   const running = useAuiState((state) => state.thread.isRunning);
@@ -335,6 +339,7 @@ export function Composer({
           </ComposerPrimitive.Send>
         )}
       </div>
+      {perch}
       {dragging ? (
         <div className="sourcecado-composer-drop" aria-hidden="true">
           <FileIcon />

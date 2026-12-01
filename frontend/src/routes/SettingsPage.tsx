@@ -9,6 +9,7 @@ import {
   type ProviderVerification,
   type Settings,
 } from "../api";
+import { readMascotSound, writeMascotSound } from "../chat/mascotSound";
 import { connectorStatus } from "../connectorStatus";
 import { DiagnosticBundle } from "./DiagnosticBundle";
 import { ReleaseChannelSettings } from "./UpdateChannel";
@@ -74,6 +75,7 @@ function capabilityLabels(provider: ProviderVerification): string[] {
 export function SettingsPage() {
   const [state, setState] = useState<SettingsState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [owlSound, setOwlSound] = useState(readMascotSound);
   const [personaPending, setPersonaPending] = useState<string | null>(null);
   const [personaFeedback, setPersonaFeedback] = useState<{
     kind: "success" | "error";
@@ -272,6 +274,24 @@ export function SettingsPage() {
           <DiagnosticBundle />
         </div>
       )}
+      {/* The owl switch is kept in this browser, so it shows also when the
+          settings above did not load. */}
+      <div className="settings-grid">
+        <section className="settings-section settings-owl" aria-labelledby="owl-heading">
+          <h2 id="owl-heading">Owl</h2>
+          <label>
+            <input
+              type="checkbox"
+              checked={owlSound}
+              onChange={(event) => {
+                writeMascotSound(event.currentTarget.checked);
+                setOwlSound(event.currentTarget.checked);
+              }}
+            />
+            Play owl sounds
+          </label>
+        </section>
+      </div>
     </main>
   );
 }
