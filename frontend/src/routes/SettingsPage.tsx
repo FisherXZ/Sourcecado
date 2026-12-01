@@ -269,26 +269,29 @@ export function SettingsPage() {
             </ul>
           </section>
 
-          <section className="settings-section settings-owl" aria-labelledby="owl-heading">
-            <h2 id="owl-heading">Owl</h2>
-            <label>
-              <input
-                type="checkbox"
-                checked={owlSound}
-                onChange={(event) => {
-                  writeMascotSound(event.currentTarget.checked);
-                  setOwlSound(event.currentTarget.checked);
-                }}
-              />
-              Play owl sounds
-            </label>
-          </section>
-
           <ReleaseChannelSettings />
 
           <DiagnosticBundle />
         </div>
       )}
+      {/* The owl switch is kept in this browser, so it shows also when the
+          settings above did not load. */}
+      <div className="settings-grid">
+        <section className="settings-section settings-owl" aria-labelledby="owl-heading">
+          <h2 id="owl-heading">Owl</h2>
+          <label>
+            <input
+              type="checkbox"
+              checked={owlSound}
+              onChange={(event) => {
+                writeMascotSound(event.currentTarget.checked);
+                setOwlSound(event.currentTarget.checked);
+              }}
+            />
+            Play owl sounds
+          </label>
+        </section>
+      </div>
     </main>
   );
 }

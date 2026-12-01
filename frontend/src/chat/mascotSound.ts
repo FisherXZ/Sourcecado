@@ -138,10 +138,14 @@ export function scheduleMascotSound(out: MascotSoundOutput, sound: MascotSound, 
 
 let speakers: (MascotSoundOutput & { readonly context: AudioContext }) | null = null;
 
+/** A sound that cannot start in this time is dropped. */
+const LATE_MS = 400;
+
 /**
  * Plays one sound, if the sounds are on. It does nothing where there is no
  * Web Audio. A browser keeps the audio closed until the first click or key
- * press, so a sound before that is silent.
+ * press. A sound asked for before that is dropped: it must not wait and then
+ * play late, together with every other sound that waited.
  */
 export function playMascotSound(sound: MascotSound) {
   if (!readMascotSound() || typeof window.AudioContext !== "function") return;
@@ -154,6 +158,16 @@ export function playMascotSound(sound: MascotSound) {
     limit.connect(context.destination);
     speakers = { context, node };
   }
-  if (speakers.context.state === "suspended") void speakers.context.resume();
-  scheduleMascotSound(speakers, sound, speakers.context.currentTime + 0.03);
+  const out = speakers;
+  const start = () => scheduleMascotSound(out, sound, out.context.currentTime + 0.03);
+  if (out.context.state === "running") {
+    start();
+    return;
+  }
+  // After a click or a key press the audio opens at once. Before one, this
+  // promise settles only when the operator acts, which is too late.
+  const asked = Date.now();
+  void out.context.resume().then(() => {
+    if (Date.now() - asked < LATE_MS) start();
+  });
 }

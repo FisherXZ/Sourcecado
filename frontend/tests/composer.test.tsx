@@ -699,6 +699,20 @@ describe("Composer", () => {
       );
     });
   });
+
+  it("brings in the owl only after the thread has loaded", async () => {
+    // A thread that opens in a wait for approval must not knock. The owl
+    // therefore starts in the restored state, not in the empty loading state.
+    api.getSession.mockReturnValue(new Promise(() => {}));
+    const view = render(<ChatPage sessionId="thread-alpha" />);
+    await act(async () => {});
+    expect(view.container.querySelector(".sourcecado-composer")).not.toBeNull();
+    expect(view.container.querySelector(".sourcecado-mascot")).toBeNull();
+    view.unmount();
+
+    await openChat();
+    expect(document.querySelector(".sourcecado-mascot")).not.toBeNull();
+  });
 });
 
 describe("message context", () => {

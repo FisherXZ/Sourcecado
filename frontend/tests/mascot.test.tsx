@@ -102,6 +102,21 @@ describe("mascotActivityOf", () => {
     ).toBe("thinking");
   });
 
+  it("keeps the approval and the tool state when a notice arrives in the run", () => {
+    const recovering = assistant("partial", [
+      { type: "notice", id: "n2", code: "retry", message: "Trying again.", recoverable: true },
+    ]);
+    expect(
+      mascotActivityOf(
+        [user, assistant("waiting-approval", [tool("running", "pending")]), recovering],
+        true,
+      ),
+    ).toBe("approval");
+    expect(
+      mascotActivityOf([user, assistant("running", [tool("running")]), recovering], true),
+    ).toBe("searching");
+  });
+
   it("asks for approval, also with no live run", () => {
     const parked = [user, assistant("waiting-approval", [tool("running", "pending")])];
     expect(mascotActivityOf(parked, true)).toBe("approval");
@@ -241,11 +256,43 @@ describe("Mascot", () => {
       clearRect: vi.fn(),
       fillRect,
     } as unknown as CanvasRenderingContext2D);
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
     const frames = vi.spyOn(window, "requestAnimationFrame");
     mount({ activity: "thinking", outcome: null });
     expect(fillRect).toHaveBeenCalled();
     expect(frames).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("stops the loop when the operator turns on reduced motion", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillStyle: "",
+      globalAlpha: 1,
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const media = { matches: false, onChange: () => {} };
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return media.matches;
+      },
+      addEventListener: (_type: string, listener: () => void) => {
+        media.onChange = listener;
+      },
+      removeEventListener: vi.fn(),
+    }));
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(7);
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    mount({ activity: "thinking", outcome: null });
+    expect(frames).toHaveBeenCalledTimes(1);
+    media.matches = true;
+    act(() => media.onChange());
+    expect(cancel).toHaveBeenCalledWith(7);
+    expect(frames).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
 
@@ -439,6 +486,15 @@ describe("Mascot clicks and sounds", () => {
     expect(sound.play).not.toHaveBeenCalled();
   });
 
+  it("plays the error sound again when a second run fails during the first reaction", () => {
+    const owl = mount({ activity: "writing", outcome: null });
+    owl.set({ activity: "idle", outcome: "error" });
+    owl.set({ activity: "thinking", outcome: null });
+    owl.set({ activity: "idle", outcome: "error" });
+    expect(owl.state()).toBe("error");
+    expect(sound.play.mock.calls).toEqual([["error"], ["error"]]);
+  });
+
   it("is silent when a thread opens in a state that waits for approval", () => {
     mount({ activity: "approval", outcome: null });
     expect(sound.play).not.toHaveBeenCalled();
@@ -481,6 +537,13 @@ describe("mascot sound", () => {
     createBufferSource = node;
     createBuffer(_channels: number, length: number) {
       return { getChannelData: () => new Float32Array(length) };
+    }
+    // A closed context opens only when the test says the operator acted.
+    waiting: (() => void)[] = [];
+    resume = () => new Promise<void>((resolve) => void this.waiting.push(resolve));
+    open() {
+      this.state = "running";
+      for (const resolve of this.waiting.splice(0)) resolve();
     }
   }
 
@@ -528,6 +591,29 @@ describe("mascot sound", () => {
     // One audio context serves every sound.
     expect(FakeContext.made).toHaveLength(1);
     expect(FakeContext.made[0].oscillators).toBe(3);
+  });
+
+  it("drops a sound asked for while the audio is closed, and plays the first click", async () => {
+    vi.resetModules();
+    const real = await vi.importActual<typeof import("../src/chat/mascotSound")>(
+      "../src/chat/mascotSound",
+    );
+    vi.useFakeTimers();
+    FakeContext.made = [];
+    vi.stubGlobal("AudioContext", FakeContext);
+    real.playMascotSound("approval");
+    const context = FakeContext.made[0];
+    context.state = "suspended";
+    real.playMascotSound("error");
+    // Five seconds later the operator clicks the owl. The audio opens.
+    vi.advanceTimersByTime(5000);
+    real.playMascotSound("click");
+    context.open();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.useRealTimers();
+    // The knock played while the audio was open. The slide waited too long
+    // and is dropped. The click's note plays: 2 + 0 + 2 oscillators.
+    expect(context.oscillators).toBe(4);
   });
 
   it("does nothing where the browser has no Web Audio", async () => {

@@ -159,7 +159,10 @@ export function ThreadView({
           onDraftChange={onDraftChange}
           boundPerson={activePerson ?? null}
           restoreRef={restoreRef}
-          perch={<Mascot signal={mascot} queued={queueItems.length} />}
+          // The owl comes in after the thread has loaded. Its first state is
+          // then the restored one, so a thread that opens in a wait for
+          // approval does not knock.
+          perch={loading ? null : <Mascot signal={mascot} queued={queueItems.length} />}
         />
         {showEmptyState ? <EmptyPrompts onPick={populateComposer} /> : null}
       </div>

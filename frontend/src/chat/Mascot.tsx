@@ -74,8 +74,9 @@ export function useMascotState(
   napping.current = idle === "nap";
   const clicks = useRef<number[]>([]);
 
-  // React one time when a run ends and when a message joins the queue. The
-  // first render never reacts: a restored thread shows an old turn.
+  // React one time when a run ends, when a message joins the queue, and when
+  // an approval starts. The first render never reacts: a restored thread
+  // shows an old turn.
   useEffect(() => {
     const before = previous.current;
     previous.current = { activity, queued };
@@ -86,6 +87,10 @@ export function useMascotState(
           ? "queued"
           : null;
     if (name) setReaction((current) => ({ name, key: (current?.key ?? 0) + 1 }));
+    // Two events need the operator, so each one makes a sound: a failed run,
+    // and the start of a wait for approval.
+    if (name === "error") playMascotSound("error");
+    if (activity === "approval" && before.activity !== "approval") playMascotSound("approval");
   }, [activity, outcome, queued]);
 
   useEffect(() => {
@@ -162,6 +167,21 @@ export function useMascotState(
   };
 }
 
+/** Whether the operator asked for less motion. It follows a change of the setting. */
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(
+    () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return;
+    const onChange = () => setReduced(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
+}
+
 /**
  * The owl on the top edge of the composer. It is decoration: the header chip
  * and the run announcement carry the status for assistive technology. A click
@@ -176,20 +196,12 @@ export function Mascot({
 }) {
   const { state, click } = useMascotState(signal, queued);
   const canvas = useRef<HTMLCanvasElement>(null);
-
-  // Two states need the operator, so they make a sound when they start. A
-  // thread that opens in one of them stays silent.
-  const before = useRef(state);
-  useEffect(() => {
-    const changed = before.current !== state;
-    before.current = state;
-    if (changed && (state === "approval" || state === "error")) playMascotSound(state);
-  }, [state]);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
     if (!context) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (reduced) {
       drawMascot(context, state, stillFrame(state));
       return;
     }
@@ -206,7 +218,7 @@ export function Mascot({
     };
     request = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(request);
-  }, [state]);
+  }, [state, reduced]);
 
   return (
     <>

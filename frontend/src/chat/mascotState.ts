@@ -58,6 +58,9 @@ export const MASCOT_NAP_AFTER_MS = 120_000;
  */
 export const MASCOT_HOLD_MS = 1000;
 
+const isNotice = (message: SourcecadoStructuredMessage) =>
+  message.parts.some((part) => part.type === "notice");
+
 /**
  * The assistant turn that answers the newest message. A notice is a separate
  * message, so it is skipped. When the newest message is the operator's own,
@@ -66,9 +69,7 @@ export const MASCOT_HOLD_MS = 1000;
 function latestTurn(
   messages: readonly SourcecadoStructuredMessage[],
 ): SourcecadoStructuredMessage | undefined {
-  const newest = [...messages]
-    .reverse()
-    .find((message) => !message.parts.some((part) => part.type === "notice"));
+  const newest = [...messages].reverse().find((message) => !isNotice(message));
   return newest?.role === "assistant" ? newest : undefined;
 }
 
@@ -80,7 +81,13 @@ export function mascotActivityOf(
   messages: readonly SourcecadoStructuredMessage[],
   running: boolean,
 ): MascotActivity {
-  const status = runStatusOf(messages, running);
+  // runStatusOf reads the newest assistant message. A notice that arrives in
+  // the middle of a run is such a message, and it has no tool calls, so the
+  // notices are taken out first.
+  const status = runStatusOf(
+    messages.filter((message) => !isNotice(message)),
+    running,
+  );
   if (status === "approval" || status === "idle") return status;
   if (status === "working") return "searching";
   const parts = latestTurn(messages)?.parts ?? [];
