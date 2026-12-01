@@ -655,7 +655,8 @@
 
 /* --- suggestions --------------------------------------------------------- */
 
-.person-preview .preview-suggestion {
+.person-preview .preview-suggestion,
+.suggestions-list .preview-suggestion {
   display: grid;
   gap: 6px;
   margin: 0 0 8px;
@@ -663,6 +664,15 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 13px;
+}
+
+.suggestions-list .preview-suggestion {
+  justify-items: start;
+  background: var(--surface);
+}
+
+.suggestions-list .preview-suggestion p {
+  margin: 0;
 }
 
 .suggestion-head {

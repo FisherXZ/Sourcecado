@@ -1329,6 +1329,21 @@ export function TaskList({
     .sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
   const openCount = (listing?.tasks ?? []).filter((task) => task.state === "open").length;
   const filteredOut = listing !== null && listing.tasks.length > 0 && matching.length === 0;
+  // The global list with nothing saved yet explains where tasks come from
+  // and carries the one Add task button in its place.
+  const firstRun = !personId && listing !== null && listing.tasks.length === 0;
+  const addTask = (
+    <button
+      ref={addButton}
+      type="button"
+      className={`crm-btn ${firstRun ? "is-primary" : "is-ghost"}`}
+      onClick={() => setAdding(true)}
+      disabled={!personId && people.length === 0}
+    >
+      <Icon name="add" />
+      Add task
+    </button>
+  );
   const row = (task: PersonTask) => (
     <TaskRow
       key={task.task_id}
@@ -1348,18 +1363,7 @@ export function TaskList({
     >
       <div className="task-list-header">
         <Heading id={headingId}>{heading}</Heading>
-        {adding ? null : (
-          <button
-            ref={addButton}
-            type="button"
-            className="crm-btn is-ghost"
-            onClick={() => setAdding(true)}
-            disabled={!personId && people.length === 0}
-          >
-            <Icon name="add" />
-            Add task
-          </button>
-        )}
+        {adding || firstRun ? null : addTask}
       </div>
       {adding ? (
         <TaskComposer
@@ -1391,10 +1395,24 @@ export function TaskList({
           </button>
         </div>
       ) : null}
-      {listing !== null && openCount === 0 && tasks.length === 0 ? (
+      {firstRun && !adding ? (
+        <div className="task-empty-state" role="status">
+          <p className="task-empty">
+            <Glyph name="review" />
+            No tasks yet
+          </p>
+          <p className="task-empty-hint">
+            {people.length === 0
+              ? "Save a person from chat first, then add tasks for them here."
+              : "Add one here, ask the assistant in chat, or accept a suggestion from Gmail."}
+          </p>
+          {addTask}
+        </div>
+      ) : null}
+      {listing !== null && !firstRun && !filteredOut && tasks.length === 0 ? (
         <p className="task-empty" role="status">
           <Glyph name="review" />
-          No open tasks
+          {openCount === 0 ? "No open tasks" : "No open tasks match these filters"}
         </p>
       ) : null}
       {filteredOut ? (

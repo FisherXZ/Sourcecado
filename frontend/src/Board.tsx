@@ -8,10 +8,12 @@ import { personInitials } from "./personName";
 import {
   defaultPersonDescriptions,
   getBoard,
+  getConnectors,
   refreshReplies,
   startCrmRefresh,
   type Board,
   type BoardPerson,
+  type ConnectorStatus,
   type PersonTask,
   type ReplyRefreshResult,
 } from "./api";
@@ -256,17 +258,35 @@ function ContactsTable({
   );
 }
 
+/** A count of zero says nothing, so it is not shown. */
+function FilterCount({ value }: { value: number | null }) {
+  return value ? <span className="contacts-filter-count">{value}</span> : null;
+}
+
+function needsAttentionNow(person: BoardPerson): boolean {
+  return person.attention_reasons !== undefined
+    ? person.attention_reasons.length > 0
+    : Boolean(person.follow_up?.needed);
+}
+
+/**
+ * Status filters count people, which only describes the People view; on
+ * Tasks the due groups carry their own counts, so these are left off.
+ */
 function ContactsFilters({
   active,
   people,
+  showCounts,
   onChange,
 }: {
   active: SequenceFilter;
   people: BoardPerson[];
+  showCounts: boolean;
   onChange: (filter: SequenceFilter) => void;
 }) {
   const count = (filter: SequenceFilter) =>
-    filter === "all" ? people.length : people.filter((person) => sequenceOf(person) === filter).length;
+    !showCounts ? null
+      : filter === "all" ? people.length : people.filter((person) => sequenceOf(person) === filter).length;
   return (
     <div
       className="contacts-filters"
@@ -282,7 +302,7 @@ function ContactsFilters({
         >
           {filter.icon}
           <span>{filter.label}</span>
-          <span className="contacts-filter-count">{count(filter.value)}</span>
+          <FilterCount value={count(filter.value)} />
         </button>
       ))}
     </div>
@@ -447,8 +467,12 @@ export function BoardView() {
     }
   }, [view, sequenceFilter, contactQuery, needsAttention, sort]);
 
+  // Reset clears filters and sort but keeps the People or Tasks tab.
+  const filtersAtDefault = sequenceFilter === DEFAULT_CONTACTS_VIEW.sequenceFilter
+    && contactQuery === DEFAULT_CONTACTS_VIEW.contactQuery
+    && needsAttention === DEFAULT_CONTACTS_VIEW.needsAttention
+    && (view === "tasks" || sort === DEFAULT_CONTACTS_VIEW.sort);
   function resetView() {
-    setView(DEFAULT_CONTACTS_VIEW.view);
     setSequenceFilter(DEFAULT_CONTACTS_VIEW.sequenceFilter);
     setContactQuery(DEFAULT_CONTACTS_VIEW.contactQuery);
     setNeedsAttention(DEFAULT_CONTACTS_VIEW.needsAttention);
@@ -470,7 +494,23 @@ export function BoardView() {
     returnFocus.current?.focus();
   }
   const [finderOpen, setFinderOpen] = useState(false);
+  // Null until known. Only "available" (never connected) changes the chip;
+  // a failed lookup leaves the mail chip as it was.
+  const [gmailStatus, setGmailStatus] = useState<ConnectorStatus | null>(null);
+  const gmailNotConnected = gmailStatus === "available";
 
+  useEffect(() => {
+    let active = true;
+    getConnectors().then(
+      ({ connectors }) => {
+        if (active) setGmailStatus(connectors.find((c) => c.id === "gmail")?.status ?? null);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -537,9 +577,9 @@ export function BoardView() {
   const visibleContacts = people
     .filter((person) => sequenceFilter === "all" || sequenceOf(person) === sequenceFilter)
     .filter((person) => matchesContact(person, contactQuery))
-    .filter(person => !needsAttention || (person.attention_reasons !== undefined
-      ? person.attention_reasons.length > 0 : Boolean(person.follow_up?.needed)))
+    .filter(person => !needsAttention || needsAttentionNow(person))
     .sort((a, b) => compareContacts(a, b, sort));
+  const attentionCount = view === "contacts" ? people.filter(needsAttentionNow).length : null;
   const empty = board !== null && people.length === 0;
   const selectedIndex = view === "contacts" && selected
     ? visibleContacts.findIndex((person) => person.person_id === selected)
@@ -567,18 +607,20 @@ export function BoardView() {
         </div>
         <div className="contacts-actions">
           {replyStatusText ? <p className="contacts-mail-result" role="status">{replyStatusText}</p> : null}
-          {board ? <MailStatusChip state={board.mail_sync} /> : null}
-          <button
-            type="button"
-            className={`contacts-icon-button${checking ? " is-spinning" : ""}`}
-            aria-label="Refresh Gmail"
-            title={checking ? "Checking Gmail…" : "Refresh Gmail"}
-            aria-busy={checking}
-            disabled={checking}
-            onClick={() => void checkReplies()}
-          >
-            <Icon name="refresh" />
-          </button>
+          {board ? <MailStatusChip state={board.mail_sync} notConnected={gmailNotConnected} /> : null}
+          {gmailNotConnected ? null : (
+            <button
+              type="button"
+              className={`contacts-icon-button${checking ? " is-spinning" : ""}`}
+              aria-label="Refresh Gmail"
+              title={checking ? "Checking Gmail…" : "Refresh Gmail"}
+              aria-busy={checking}
+              disabled={checking}
+              onClick={() => void checkReplies()}
+            >
+              <Icon name="refresh" />
+            </button>
+          )}
           <button
             type="button"
             className="contacts-icon-button"
@@ -618,18 +660,21 @@ export function BoardView() {
             <ContactsFilters
               active={sequenceFilter}
               people={people}
+              showCounts={view === "contacts"}
               onChange={setSequenceFilter}
             />
             <div className="contacts-toolbar-end">
-              <button
-                type="button"
-                className="contacts-chip"
-                aria-pressed={needsAttention}
-                onClick={() => setNeedsAttention(value => !value)}
-              >
-                <Glyph name="info" />
-                Needs attention
-              </button>
+              <div className="contacts-filters" role="group" aria-label="Filter contacts by attention">
+                <button
+                  type="button"
+                  aria-pressed={needsAttention}
+                  onClick={() => setNeedsAttention(value => !value)}
+                >
+                  <Glyph name="info" />
+                  <span>Needs attention</span>
+                  <FilterCount value={attentionCount} />
+                </button>
+              </div>
               {view === "contacts" ? (
                 <label className="contacts-chip contacts-sort" title="Sort">
                   <Icon name="sort" />
@@ -650,19 +695,15 @@ export function BoardView() {
                   onChange={(event) => setContactQuery(event.currentTarget.value)}
                 />
               </label>
-              <button
-                type="button"
-                className="contacts-icon-button"
-                aria-label="Reset view"
-                title="Reset view"
-                onClick={resetView}
-              >
-                <Glyph name="retry" />
-              </button>
+              {filtersAtDefault ? null : (
+                <button type="button" className="contacts-chip" onClick={resetView}>
+                  Reset view
+                </button>
+              )}
             </div>
           </div>
           <section
-            className="contacts-list"
+            className={view === "tasks" ? "tasks-board" : "contacts-list"}
             aria-label={view === "tasks" ? "Tasks for contacts" : "Contacts table"}
           >
             {view === "tasks" ? (

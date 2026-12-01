@@ -106,6 +106,16 @@
   color: var(--warn);
 }
 
+/* Never connected: a neutral setup link, not a warning. */
+.contacts-mail-chip.is-link {
+  text-decoration: none;
+  transition: background-color 80ms ease-out;
+}
+
+.contacts-mail-chip.is-link:hover {
+  background: var(--border);
+}
+
 .contacts-icon-button {
   display: inline-grid;
   width: 32px;
@@ -272,6 +282,7 @@
 
 .contacts-icon-button:focus-visible,
 .contacts-chip:focus-visible,
+.contacts-mail-chip.is-link:focus-visible,
 .contacts-filters button:focus-visible,
 .contacts-view-switch button:focus-visible,
 .contacts-search:focus-within,
@@ -829,6 +840,7 @@
   .contacts-icon-button,
   .contacts-filters button,
   .contacts-chip,
+  .contacts-mail-chip.is-link,
   .contacts-table td {
     transition: none;
   }

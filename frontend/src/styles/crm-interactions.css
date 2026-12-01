@@ -251,8 +251,22 @@
   font-size: 14px;
 }
 
-.contacts-list .task-list {
+/* Contacts Tasks view: Open tasks and Suggestions are two matching cards.
+   Open tasks leads on the surface; suggestions sit back on the canvas. */
+.tasks-board {
+  display: grid;
+  gap: 16px;
+}
+
+.tasks-board > .task-list {
   padding: 4px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.tasks-board > .task-list.is-secondary {
+  background: var(--canvas);
 }
 
 .task-list-header {
@@ -887,6 +901,26 @@
 
 .task-empty :is(.action-icon, .sourcecado-card-glyph) {
   color: var(--muted);
+}
+
+/* First-run empty state: a title, one line on where items come from, and
+   at most one way forward. */
+.task-list .task-empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px 0 4px;
+}
+
+.task-list .task-empty-state .task-empty {
+  padding: 0;
+  font-weight: 500;
+}
+
+.task-list .task-empty-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .task-list .task-quiet {

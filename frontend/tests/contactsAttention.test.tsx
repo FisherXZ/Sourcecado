@@ -35,7 +35,7 @@ describe("Contacts attention and preview", () => {
     await screen.findByText("Call after meeting");
     const rows = screen.getAllByRole("row");
     expect(rows[1].textContent).toContain("Maya");
-    fireEvent.click(screen.getByRole("button", { name: "Needs attention" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Needs attention/ }));
     expect(screen.queryByText("Leo Chen")).toBeNull();
     expect(screen.getByText("Maya Patel")).toBeTruthy();
   });
@@ -118,7 +118,7 @@ describe("Contacts attention and preview", () => {
     render(<BoardView />);
     await screen.findByText("Leo Chen");
     expect(screen.queryByText("Reply to review")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Needs attention" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Needs attention/ }));
     expect(screen.queryByText("Leo Chen")).toBeNull();
   });
 

@@ -504,7 +504,7 @@ describe("Contacts and person-file routes", () => {
     });
     expect(within(openFilters).getByRole("button", { name: "Open 1" })).toBeInTheDocument();
     expect(
-      within(openFilters).getByRole("button", { name: "In conversation 0" }),
+      within(openFilters).getByRole("button", { name: "In conversation" }),
     ).toBeInTheDocument();
 
     // Navigate into her Person File the way a director does: open the row.
@@ -531,7 +531,7 @@ describe("Contacts and person-file routes", () => {
         within(updatedFilters).getByRole("button", { name: "In conversation 1" }),
       ).toBeInTheDocument(),
     );
-    expect(within(updatedFilters).getByRole("button", { name: "Open 0" })).toBeInTheDocument();
+    expect(within(updatedFilters).getByRole("button", { name: "Open" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Alyssa Lee/ })).toBeInTheDocument();
   });
 

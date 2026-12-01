@@ -35,7 +35,7 @@ function contactOrder() {
 function expectDefaults() {
   expect(screen.getByRole("button", { name: "People", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: /^All / })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: "Needs attention" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: /^Needs attention/ })).toHaveAttribute("aria-pressed", "false");
   expect(screen.getByRole("searchbox", { name: "Search contacts" })).toHaveValue("");
   expect(screen.getByRole("combobox", { name: "Sort contacts" })).toHaveValue("attention");
 }
@@ -57,15 +57,16 @@ describe("remembered Contacts view", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Sort contacts" }), { target: { value: "name" } });
     fireEvent.click(screen.getByRole("button", { name: /^Open / }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Ada" } });
-    fireEvent.click(screen.getByRole("button", { name: "Needs attention" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Needs attention/ }));
     fireEvent.click(screen.getByRole("button", { name: "Tasks", exact: true }));
     first.unmount();
 
     render(<BoardView />);
     await screen.findByText("Saved tasks");
     expect(screen.getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /^Open / })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Needs attention" })).toHaveAttribute("aria-pressed", "true");
+    // The Tasks view leaves people counts off the status filters.
+    expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Needs attention/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("searchbox", { name: "Search tasks" })).toHaveValue("Ada");
     fireEvent.click(screen.getByRole("button", { name: "People", exact: true }));
     expect(screen.getByRole("combobox", { name: "Sort contacts" })).toHaveValue("name");
@@ -76,6 +77,10 @@ describe("remembered Contacts view", () => {
     const first = render(<BoardView />);
     await screen.findByText("Saved tasks");
     fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
+    // Reset clears filters and sort but keeps the tab, then hides itself.
+    expect(screen.getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Reset view" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "People", exact: true }));
     expectDefaults();
     first.unmount();
     render(<BoardView />);
@@ -121,7 +126,7 @@ describe("remembered Contacts view", () => {
     render(<BoardView />);
     await screen.findByRole("table", { name: "Contacts" });
     expectDefaults();
-    fireEvent.click(screen.getByRole("button", { name: "Needs attention" }));
-    expect(screen.getByRole("button", { name: "Needs attention" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /^Needs attention/ }));
+    expect(screen.getByRole("button", { name: /^Needs attention/ })).toHaveAttribute("aria-pressed", "true");
   });
 });

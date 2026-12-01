@@ -19,8 +19,16 @@ function shortCheckedTime(date: Date): string {
  * One chip for Gmail freshness on Contacts. A failure or an unfinished
  * collection wins over the last good check, so the chip never says two
  * contradicting things. The full detail is in the tooltip and for screen readers.
+ * Gmail that was never connected is a setup step, not a failure, so it gets a
+ * neutral Connect link instead of the warning.
  */
-export function MailStatusChip({ state }: { state?: MailSyncState }) {
+export function MailStatusChip({ state, notConnected = false }: { state?: MailSyncState; notConnected?: boolean }) {
+  if (notConnected) {
+    return <a className="contacts-mail-chip is-link" href="#/connections/gmail">
+      <Glyph name="mail" />
+      Connect Gmail
+    </a>;
+  }
   const last = state?.last_success_at ? new Date(state.last_success_at) : null;
   const checked = last && !Number.isNaN(last.getTime()) ? last : null;
   const lastLine = checked
