@@ -10,6 +10,7 @@ Masters for the painted owl mascot. The owl wears an avocado satchel. Personalit
 | `mascot/owl-flight.jpg` | App-icon source pose. Cleanest square character on a simple sky. | Cropped into `app-icon.png` |
 | `mascot/owl-mapping.jpg` | Pose: planning at the map | Empty-thread illustration |
 | `mascot/owl-meadow.jpg` | Pose: outbound over wildflowers | Stored for later empty/onboarding moments |
+| `mascot/avo-owl-states.html` | Design board for the pixel owl: all 14 states, animated | The owl on the chat composer. The app draws it from `frontend/src/chat/mascotSprite.ts` |
 | `marketing/landing-hero.jpg` | Landing / welcome background. Copy lives in the left sky. | First-run welcome in the desktop app |
 | `marketing/social-card-light.jpg` | Landing social card (light) | GitHub README preview |
 | `marketing/social-card-dark.jpg` | Landing social card (dark) | Stored for GitHub/LinkedIn social preview |

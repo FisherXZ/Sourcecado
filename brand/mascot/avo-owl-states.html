@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Avo owl mascot: state sheet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 40px 24px 80px; background: #faf6ee; color: #2b2118;
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  h2 { font-size: 18px; margin: 48px 0 12px; }
+  p { margin: 0 0 12px; max-width: 70ch; }
+  canvas { image-rendering: pixelated; display: block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: #fff; border: 1px solid #e6dcc8; border-radius: 10px; padding: 12px; }
+  .card canvas { width: 160px; height: 144px; margin: 0 auto 8px; }
+  .card b { display: block; }
+  .card span { display: block; color: #6b5a45; font-size: 13px; }
+  .stage { padding: 150px 0 0; }
+  .composer { position: relative; background: #fff; border: 1px solid #d9cdb4; border-radius: 14px;
+              padding: 12px; max-width: 640px; }
+  .composer textarea { width: 100%; box-sizing: border-box; border: 0; outline: 0; resize: none;
+                       font: inherit; height: 48px; background: transparent; color: inherit; }
+  #perch, #soundOwl { cursor: pointer; }
+  #perch { position: absolute; right: 36px; bottom: calc(100% - 5px); width: 120px; height: 108px; }
+  .controls { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #d9cdb4;
+           background: #fff; color: inherit; cursor: pointer; }
+  button:hover { background: #f3ecdc; }
+  #now { color: #6b5a45; font-size: 13px; margin-left: 4px; }
+  table { border-collapse: collapse; }
+  td, th { text-align: left; padding: 4px 16px 4px 0; vertical-align: top; }
+  #sounds td { padding: 4px 8px 4px 0; vertical-align: middle; }
+  #sounds button { text-align: left; }
+  .mini { position: sticky; top: 0; z-index: 1; background: #faf6ee; padding: 4px 0; }
+  .mini canvas { width: 120px; height: 108px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Avo owl mascot: state sheet</h1>
+<p>A pixel version of the Sourcecado owl. It sits in one spot on the top edge of the chat composer. Each state below maps to one real state of the chat. The app draws the owl from <code>frontend/src/chat/mascotSprite.ts</code>. Change the two files together.</p>
+
+<h2>Live demo</h2>
+<p>Press a button. With no input, the owl picks idle actions at random.</p>
+<div class="stage">
+  <div class="composer">
+    <canvas id="perch" width="40" height="36" data-perch="1"></canvas>
+    <textarea id="box" placeholder="Ask Sourcecado..."></textarea>
+  </div>
+  <div class="controls">
+    <button data-run="ok">Send, run succeeds</button>
+    <button data-run="fail">Send, run fails</button>
+    <button data-run="approve">Run needs approval</button>
+    <button data-run="stop">Stop the run</button>
+    <button data-run="nap">Long idle</button>
+    <span id="now"></span>
+  </div>
+</div>
+
+<section>
+<h2>Sounds</h2>
+<p>The app has three sounds. Press a button to hear one. The owl here plays the state that goes with it. You can also click an owl. Code makes every sound, so there are no audio files. The app plays them from <code>frontend/src/chat/mascotSound.ts</code>.</p>
+<div class="mini"><canvas id="soundOwl" width="40" height="36" data-perch="1"></canvas></div>
+<table id="sounds"></table>
+</section>
+
+<div id="sheet"></div>
+
+<h2>Idle rules</h2>
+<table>
+  <tr><th>Rule</th><th>Value</th></tr>
+  <tr><td>Default idle state</td><td>Breathe</td></tr>
+  <tr><td>Random action interval</td><td>One action each 4 to 9 seconds</td></tr>
+  <tr><td>Action odds</td><td>Laptop, coffee, music, and snack have equal odds.</td></tr>
+  <tr><td>Nap</td><td>Starts after 2 minutes with no input. A key press or a new message stops it.</td></tr>
+  <tr><td>Priority</td><td>Any chat state stops an idle action immediately.</td></tr>
+  <tr><td>Click</td><td>Hop, wave or heart at random. Only a hop during a run. No answer during an approval.</td></tr>
+  <tr><td>Sounds</td><td>Approval, failed run, and click. A switch in Settings turns them off.</td></tr>
+  <tr><td>Reduced motion</td><td>Show one still pose for each state. No loops.</td></tr>
+</table>
+</main>
+
+<script>
+const P = { o:'#3a2817', b:'#8f6a3e', d:'#6d4c2b', c:'#f4e6c3', g:'#9dbd3b', G:'#6f8f2c',
+            y:'#d6951f', k:'#1f150c', w:'#ffffff', n:'#eda52b', f:'#e39a26', p:'#7a4f2a',
+            a:'#dfe88a', r:'#d9573f', s:'#9a9388', l:'#bfe3ee', e:'#7cc4e0' };
+const W = 40, H = 36, OX = 10, OY = 14, FPS = 8;
+
+const BASE = [
+  "...oo..........oo...",
+  "..obbo........obbo..",
+  "..obbboooooooobbbo..",
+  "..obbbbbbbbbbbbbbo..",
+  ".obggggbbbbbbggggbo.",
+  ".obccccgbbbbgccccbo.",
+  ".obcccccbbbbcccccbo.",
+  ".obcccccbnnbcccccbo.",
+  ".obcccccbnnbcccccbo.",
+  ".obbcccbbbbbbcccbbo.",
+  "obdbbbbccccccbbbbdbo",
+  "obdbbbccccccccbbbdbo",
+  "obddbccccccccccbddbo",
+  "obddbccccccccccbddbo",
+  "obddbccccccccccbddbo",
+  ".obdbbccccccccbbdbo.",
+  ".obbbbbccccccbbbbbo.",
+  "..oobbbbbbbbbbbboo..",
+];
+const WING = {
+  up:  [[0,8],[0,9],[0,10],[-1,9],[-1,10],[-1,11],[-2,7],[-2,8],[-2,9],[-2,10],
+        [-3,5],[-3,6],[-3,7],[-3,8],[-3,9],[-4,4],[-4,5],[-4,6],[-4,7]],
+  out: [[0,10],[0,11],[0,12],[-1,10],[-1,11],[-1,12],[-1,13],[-2,10],[-2,11],[-2,12],[-2,13],
+        [-3,11],[-3,12],[-3,13],[-4,11],[-4,12],[-5,12]],
+  low: [[0,12],[0,13],[-1,12],[-1,13],[-1,14],[-1,15],[-2,13],[-2,14],[-2,15],[-2,16],
+        [-3,14],[-3,15],[-3,16]],
+};
+const G_ = {
+  z:     ["ssss","..s.",".s..","ssss"],
+  check: ["......G",".....G.","G...G..",".G.G...","..G...."],
+  q:     ["ooooooo","ockkkco","occckco","occkcco","occccco","occkcco","ooooooo","...o...","...o...","...o..."],
+  stop:  [".rrr.","rrrrr","rwwwr","rrrrr",".rrr.","..o..","..o..","..o..","..o.."],
+  excl:  ["rr","rr","rr","..","rr"],
+  mag:   [".oo...","olloo.","ollo..",".oo...","...o..","....o."],
+  avo:   ["..GG..",".GaaG.","GaaaaG","GappaG","GappaG",".GaaG.","..GG.."],
+  mail:  ["ooooooo","oowwwoo","owowowo","owwwwwo","ooooooo"],
+  spark: [".y.","yyy",".y."],
+  logo:  [".GG.","GaaG","GppG","GppG",".GG."],
+  mug:   ["ooooo.","owwwoo","owwwoo",".ooo.."],
+  note:  [".kk",".k.","kk.","kk."],
+  heart: [".r.r.","rrrrr","rrrrr",".rrr.","..r.."],
+};
+
+function px(c, x, y, col) { c.fillStyle = col; c.fillRect(x, y, 1, 1); }
+function glyph(c, x, y, rows, flip) {
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) {
+    const ch = r[flip ? r.length - 1 - i : i]; if (ch !== '.') px(c, x + i, y + j, P[ch]);
+  }});
+}
+function wing(c, ox, oy, kind, right) {
+  if (kind === 'down') return;
+  const pts = WING[kind].map(([x, y]) => [ox + (right ? 19 - x : x), oy + y, x]);
+  pts.forEach(([x, y]) => { px(c, x-1, y, P.o); px(c, x+1, y, P.o); px(c, x, y-1, P.o); px(c, x, y+1, P.o); });
+  const tip = kind === 'low' ? -3 : -4;
+  pts.forEach(([x, y, rx]) => px(c, x, y, rx <= tip ? P.g : P.d));
+}
+function foot(c, x, y) {
+  px(c, x, y, P.o); px(c, x+1, y, P.f); px(c, x+2, y, P.f); px(c, x+3, y, P.o);
+  for (let i = 0; i < 4; i++) px(c, x+i, y+1, P.o);
+}
+function eye(c, ex, ey, p) {
+  const e = p.eyes || 'open', K = P.k;
+  if (e === 'closed') { for (let i = -1; i <= 1; i++) px(c, ex+i, ey+1, K); return; }
+  if (e === 'happy') { px(c, ex-1, ey+1, K); px(c, ex, ey, K); px(c, ex+1, ey+1, K); return; }
+  if (e === 'x') { [[-1,-1],[1,-1],[0,0],[-1,1],[1,1]].forEach(([i,j]) => px(c, ex+i, ey+j, K)); return; }
+  const x0 = ex - 1 + (p.lx || 0), y0 = ey - 1 + (p.ly || 0);
+  c.fillStyle = K; c.fillRect(x0, y0, 3, 3);
+  if (e === 'wide') { px(c, x0+1, y0+1, P.w); return; }
+  px(c, x0, y0, P.w); px(c, x0+2, y0+2, P.y);
+  if (e === 'half') for (let i = 0; i < 3; i++) px(c, x0+i, y0, P.b);
+}
+function drawOwl(c, p = {}) {
+  const lift = p.lift || 0, ox = OX + (p.dx || 0), fy = OY - lift, oy = fy + (p.dy || 0);
+  if (!c.canvas.dataset.perch) {
+    const sw = lift > 2 ? 4 : lift > 0 ? 5 : 7;
+    c.fillStyle = 'rgba(58,40,23,.14)'; c.fillRect(ox + 10 - sw, OY + 20, sw * 2, 1);
+  }
+  if (p.feet !== 'tuck') { foot(c, ox + 4, fy + 18); foot(c, ox + 12, fy + 18 - (p.feet === 'tap' ? 1 : 0)); }
+  wing(c, ox, oy, p.wl || 'down', false);
+  wing(c, ox, oy, p.wr || 'down', true);
+  BASE.forEach((row, y) => { for (let x = 0; x < 20; x++) {
+    let ch = row[x]; if (ch === '.') continue;
+    if (ch === 'd' && ((x < 10 ? p.wl : p.wr) || 'down') !== 'down') ch = 'b';
+    px(c, ox + x, oy + y, P[ch]);
+  }});
+  eye(c, ox + 5, oy + 7, p); eye(c, ox + 14, oy + 7, p);
+  if (p.beak) { px(c, ox + 9, oy + 9, P.r); px(c, ox + 10, oy + 9, P.r); }
+}
+
+const blink = f => (f % 29 === 0 ? 'closed' : 'open');
+const bob = f => (f % 16 < 8 ? 0 : 1);
+const rest = (c, f) => drawOwl(c, { dy: bob(f), eyes: blink(f) });
+
+// frames: loop length. One-shot states play once in the app.
+const STATES = {
+  breathe: { group: 'Idle', frames: 32, when: 'Default. No run is active.', does: 'Breathes and blinks.',
+    draw: rest },
+  laptop: { group: 'Idle', frames: 32, when: 'Random idle action.', does: 'Opens a laptop and types.',
+    draw(c, f) { drawOwl(c, { dy: f % 4 < 2 ? 0 : 1, ly: 1, lx: [-1, 0, 1, 0][(f >> 2) % 4], eyes: blink(f) });
+      c.fillStyle = P.o; c.fillRect(OX + 3, OY + 10, 14, 9); c.fillStyle = P.s; c.fillRect(OX + 4, OY + 11, 12, 7);
+      glyph(c, OX + 8, OY + 12, G_.logo); c.fillStyle = P.o; c.fillRect(OX + 1, OY + 19, 18, 1); } },
+  coffee: { group: 'Idle', frames: 40, when: 'Random idle action.', does: 'Drinks a cup of coffee.',
+    draw(c, f) { const n = f % 40, sip = n >= 20 && n < 28;
+      if (sip) { drawOwl(c, { eyes: 'closed' }); glyph(c, OX + 9, OY + 7, G_.mug); return; }
+      drawOwl(c, { dy: bob(f), wr: 'out', eyes: n >= 28 && n < 36 ? 'happy' : blink(f) });
+      glyph(c, OX + 21, OY + 6 + bob(f), G_.mug);
+      px(c, OX + 22 + (f % 4 < 2 ? 0 : 1), OY + 4, P.s); px(c, OX + 23 - (f % 4 < 2 ? 0 : 1), OY + 2, P.s); } },
+  music: { group: 'Idle', frames: 32, when: 'Random idle action.', does: 'Puts on headphones and dances.',
+    draw(c, f) { const n = f % 32, d = f % 4 < 2 ? 0 : 1, oy = OY + d;
+      drawOwl(c, { dy: d, dx: f % 8 < 4 ? -1 : 1, eyes: 'happy', beak: n % 8 < 4 });
+      const ox = OX + (f % 8 < 4 ? -1 : 1);
+      c.fillStyle = P.o; c.fillRect(ox + 1, oy - 2, 18, 1); c.fillRect(ox, oy - 1, 1, 6); c.fillRect(ox + 19, oy - 1, 1, 6);
+      c.fillStyle = P.r; c.fillRect(ox - 1, oy + 5, 2, 4); c.fillRect(ox + 19, oy + 5, 2, 4);
+      c.globalAlpha = 1 - (n % 16) / 16;
+      glyph(c, OX + 24, OY - 2 - ((n % 16) >> 1), G_.note); glyph(c, OX - 8, OY + 2 - (((n + 8) % 16) >> 1), G_.note);
+      c.globalAlpha = 1; } },
+  snack: { group: 'Idle', frames: 48, when: 'Random idle action.', does: 'Takes out the avocado and eats.',
+    draw(c, f) { const n = f % 48; if (n < 8 || n > 39) return rest(c, f);
+      drawOwl(c, { wr: 'out', lx: 1, beak: n % 4 < 2, eyes: n % 8 < 4 ? 'happy' : 'open' });
+      glyph(c, OX + 21, OY + 3, G_.avo); } },
+  nap: { group: 'Idle', frames: 24, when: 'No input for 2 minutes.', does: 'Sits down and sleeps.',
+    draw(c, f) { const n = f % 24; drawOwl(c, { eyes: 'closed', dy: n < 12 ? 1 : 2 });
+      c.globalAlpha = 1 - n / 24; glyph(c, OX + 18, OY - 2 - (n >> 2), G_.z);
+      if (n >= 8) glyph(c, OX + 23, OY - 5 - ((n - 8) >> 2), G_.z); c.globalAlpha = 1; } },
+
+  queued: { group: 'Input', frames: 32, when: 'You add a message to the queue.', does: 'Holds the letter for a moment.',
+    draw(c, f) { drawOwl(c, { dy: bob(f), wr: 'out', lx: f % 32 < 16 ? 1 : 0, eyes: blink(f) });
+      glyph(c, OX + 21, OY + 5 + bob(f), G_.mail); } },
+
+  thinking: { group: 'Working', frames: 12, when: 'The run starts. The model thinks.', does: 'Looks up. Dots count above its head.',
+    draw(c, f) { drawOwl(c, { dy: bob(f), ly: -1, lx: 1, feet: f % 8 < 2 ? 'tap' : 'stand' });
+      const lit = (f / 3 | 0) % 4;
+      for (let i = 0; i < 3; i++) { c.fillStyle = i < lit ? P.o : '#d8ccb6'; c.fillRect(OX + 5 + i * 4, OY - 6, 2, 2); } } },
+  searching: { group: 'Working', frames: 32, when: 'A tool runs: search, enrichment, fetch.', does: 'Looks left and right with a magnifier.',
+    draw(c, f) { const n = f % 32, right = n < 16, d = n % 8 < 4 ? 0 : 1;
+      drawOwl(c, { dy: d, lx: right ? 1 : -1, wl: right ? 'down' : 'out', wr: right ? 'out' : 'down' });
+      glyph(c, right ? OX + 21 : OX - 7, OY + 4 + d, G_.mag, right); } },
+  writing: { group: 'Working', frames: 24, when: 'The answer streams.', does: 'Writes lines on a page.',
+    draw(c, f) { const n = f % 24;
+      drawOwl(c, { dy: [0, 1, 2, 1][f % 4], ly: 1, lx: 1, wr: 'out' });
+      c.fillStyle = P.o; c.fillRect(OX + 22, OY + 8, 8, 11); c.fillStyle = P.w; c.fillRect(OX + 23, OY + 9, 6, 9);
+      c.fillStyle = P.s;
+      for (let i = 0; i < 4; i++) { const len = Math.max(0, Math.min(4, n - i * 5)); c.fillRect(OX + 24, OY + 10 + i * 2, len, 1); } } },
+  approval: { group: 'Working', frames: 32, when: 'The run waits for your approval.', does: 'Holds up a question sign and looks at you.',
+    draw(c, f) { drawOwl(c, { wr: 'out', eyes: blink(f), feet: f % 8 < 2 ? 'tap' : 'stand' });
+      glyph(c, OX + 21, OY + bob(f), G_.q); } },
+
+  success: { group: 'Result', frames: 24, once: 24, when: 'The run ends with an answer.', does: 'Hops two times. A check mark shows.',
+    draw(c, f) { const n = f % 24, L = [2, 4, 5, 4, 2, 0], lift = n < 6 ? L[n] : n >= 8 && n < 14 ? L[n-8] : 0;
+      const k = lift > 2 ? 'up' : 'out'; drawOwl(c, { lift, wl: k, wr: k, eyes: 'happy', beak: lift > 0 });
+      glyph(c, OX + 7, OY - 7 - lift, G_.check);
+      if (f % 4 < 2) { glyph(c, OX - 8, OY + 1, G_.spark); glyph(c, OX + 25, OY - 3, G_.spark); }
+      else { px(c, OX - 5, OY - 4, P.y); px(c, OX + 27, OY + 6, P.y); } } },
+  error: { group: 'Result', frames: 40, once: 40, when: 'The run fails.', does: 'Jumps in surprise, then looks worried.',
+    draw(c, f) { const n = f % 40;
+      if (n % 8 < 6) glyph(c, OX + 9, OY - 7, G_.excl);
+      if (n < 6) return drawOwl(c, { eyes: 'wide', wl: 'out', wr: 'out', lift: n < 2 ? 2 : 0, dx: n % 2 ? 1 : -1, beak: true });
+      drawOwl(c, { dy: 1, ly: 1, wl: 'low', wr: 'low', eyes: n >= 22 && n < 26 ? 'closed' : 'open' });
+      const y = OY + 3 + ((n % 8) >> 1); px(c, OX + 20, y, P.e); px(c, OX + 20, y + 1, P.e); } },
+  stopped: { group: 'Result', frames: 32, once: 24, when: 'You stop the run, or the run budget ends.', does: 'Sits down and holds a stop sign.',
+    draw(c, f) { drawOwl(c, { feet: 'tuck', dy: 2, eyes: f % 29 === 0 ? 'closed' : 'half', wr: 'out' });
+      glyph(c, OX + 21, OY + 4, G_.stop); } },
+
+  hop: { group: 'Click', frames: 16, once: 8, when: 'You click the owl. Also the only move during a run.', does: 'Does one quick hop.',
+    draw(c, f) { const n = f % 16;
+      if (n === 0 || n === 6) return drawOwl(c, { dy: 1 });
+      if (n >= 1 && n <= 5) return drawOwl(c, { lift: [2, 4, 5, 4, 2][n - 1], wl: 'out', wr: 'out', eyes: 'happy' });
+      rest(c, f); } },
+  wave: { group: 'Click', frames: 12, when: 'You click the owl.', does: 'Waves one wing at you.',
+    draw(c, f) { drawOwl(c, { dy: bob(f), wr: f % 4 < 2 ? 'up' : 'out', eyes: 'happy', beak: true }); } },
+  heart: { group: 'Click', frames: 12, when: 'You click the owl.', does: 'Sends up a small heart.',
+    draw(c, f) { const n = f % 12; drawOwl(c, { dy: bob(f), eyes: 'happy' });
+      c.globalAlpha = 1 - n / 12; glyph(c, OX + 8, OY - 6 - (n >> 1), G_.heart); c.globalAlpha = 1; } },
+  dizzy: { group: 'Click', frames: 20, when: 'You click 5 times in 2 seconds.', does: 'Sways with X eyes and stars.',
+    draw(c, f) { drawOwl(c, { dx: [-1, 0, 1, 0][f % 4], dy: 1, eyes: 'x', wl: 'low', wr: 'low' });
+      const spots = [[2, -6], [9, -8], [16, -6], [9, -4]];
+      for (const o of [0, 2]) { const [x, y] = spots[(f + o) % 4]; glyph(c, OX + x, OY + y, G_.spark); } } },
+  startle: { group: 'Click', frames: 24, once: 8, when: 'You click the owl in its sleep.', does: 'Wakes with a jump.',
+    draw(c, f) { const n = f % 24; if (n >= 4) return rest(c, f);
+      glyph(c, OX + 9, OY - 8, G_.excl);
+      drawOwl(c, { eyes: 'wide', wl: 'out', wr: 'out', lift: n < 2 ? 2 : 0, beak: true }); } },
+};
+
+// ---- sounds ----
+// Web Audio makes every sound. AC is the audio context in use and OUT is the
+// node that the voices connect to, so a check can render a sound offline.
+let AC = null, OUT = null;
+function live() {
+  if (!AC) {
+    AC = new AudioContext();
+    const limit = AC.createDynamicsCompressor();
+    OUT = AC.createGain(); OUT.gain.value = 0.6;
+    OUT.connect(limit); limit.connect(AC.destination);
+  }
+  if (AC.state === 'suspended') AC.resume();
+}
+function ramp(g, t, peak, attack, decay) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+}
+// One struck note. o.to slides the pitch.
+function tone(type, f, t, peak, decay, o = {}) {
+  const osc = AC.createOscillator(), g = AC.createGain(), attack = o.attack || 0.003;
+  osc.type = type; osc.frequency.setValueAtTime(f, t);
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + (o.slide || decay));
+  ramp(g, t, peak, attack, decay);
+  let last = osc;
+  if (o.lowpass) {
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = o.lowpass;
+    osc.connect(lp); last = lp;
+  }
+  last.connect(g); g.connect(OUT);
+  osc.start(t); osc.stop(t + attack + decay + 0.06);
+}
+function noise(t, peak, decay, band, q) {
+  const len = Math.ceil(AC.sampleRate * (decay + 0.03)), buf = AC.createBuffer(1, len, AC.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const src = AC.createBufferSource(), bp = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = band; bp.Q.value = q;
+  ramp(g, t, peak, 0.001, decay);
+  src.connect(bp); bp.connect(g); g.connect(OUT); src.start(t);
+}
+const V = {
+  // A wood bar and a soft mallet: the note, its 4th harmonic, and a short tap.
+  marimba(f, t, v = 1, d = 0.38) {
+    tone('sine', f, t, 0.5 * v, d); tone('sine', f * 4, t, 0.1 * v, d * 0.22); noise(t, 0.12 * v, 0.012, 1800, 1.2);
+  },
+  // A knock on wood: a short thump that drops in pitch, and a band of noise.
+  knock(f, t, v = 1) {
+    tone('sine', f, t, 0.6 * v, 0.07, { to: f * 0.6, slide: 0.06 }); noise(t, 0.5 * v, 0.035, f * 3, 3);
+  },
+};
+// C5 D5 E5 G5 A5 C6. Each click on the owl plays the next note.
+const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+let scaleStep = 0;
+// The three sounds in the app: the event, the owl state it goes with, the sound.
+const SOUNDS = [
+  { id: 'approval', label: 'Run needs your approval', name: 'Knock, knock', state: 'approval',
+    play: t => { V.knock(420, t); V.knock(470, t + 0.16); } },
+  { id: 'error', label: 'Run fails', name: 'Soft slide down', state: 'error',
+    play: t => tone('triangle', 311, t, 0.4, 0.3, { to: 175, slide: 0.26, lowpass: 1200, attack: 0.01 }) },
+  { id: 'click', label: 'You click the owl', name: 'Marimba note. Each click is the next note.', state: null,
+    play: t => V.marimba(SCALE[scaleStep++ % SCALE.length], t, 1, 0.3) },
+];
+function playSound(sound) {
+  live();
+  sound.play(AC.currentTime + 0.03);
+  if (sound.state) play([[sound.state]]);
+}
+// A click on an owl: one of three short moves, and the next marimba note.
+function clickOwl() {
+  playSound(SOUNDS[2]);
+  play([[['hop', 'wave', 'heart'][Math.random() * 3 | 0]]]);
+}
+{
+  const table = document.getElementById('sounds');
+  table.innerHTML = '<tr><th>Event</th><th>Sound</th></tr>';
+  SOUNDS.forEach(sound => {
+    const row = table.insertRow(); row.insertCell().textContent = sound.label;
+    const b = document.createElement('button'); b.textContent = sound.name;
+    b.onclick = () => (sound.id === 'click' ? clickOwl() : playSound(sound));
+    row.insertCell().appendChild(b);
+  });
+}
+
+// ---- state sheet ----
+const cards = [];
+const sheet = document.getElementById('sheet');
+['Idle', 'Input', 'Working', 'Result', 'Click'].forEach(group => {
+  const h = document.createElement('h2'); h.textContent = group + ' states'; sheet.appendChild(h);
+  const grid = document.createElement('div'); grid.className = 'grid'; sheet.appendChild(grid);
+  Object.entries(STATES).filter(([, s]) => s.group === group).forEach(([name, s]) => {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<canvas width="${W}" height="${H}"></canvas><b>${name}</b><span>${s.when}</span><span>${s.does}</span>`;
+    const cv = card.querySelector('canvas');
+    grid.appendChild(card); cards.push([cv.getContext('2d'), s]);
+  });
+});
+
+// ---- live demo ----
+const perch = document.getElementById('perch').getContext('2d');
+const soundOwl = document.getElementById('soundOwl').getContext('2d');
+const nowEl = document.getElementById('now');
+let cur = 'breathe', t0 = performance.now(), until = t0 + 2000, queue = [];
+const sec = name => (STATES[name].once || STATES[name].frames) / FPS * 1000;
+function enter(name, ms) { cur = name; t0 = performance.now(); until = t0 + (ms || sec(name)); }
+function play(seq) { queue = seq.slice(1); enter(...seq[0]); }
+function pickIdle() {
+  return ['laptop', 'coffee', 'music', 'snack'][Math.random() * 4 | 0];
+}
+const RUNS = {
+  ok:      [['thinking', 2000], ['searching', 3000], ['writing', 3000], ['success']],
+  fail:    [['thinking', 2000], ['searching', 2500], ['error']],
+  approve: [['thinking', 1500], ['approval', 4000], ['searching', 2000], ['writing', 2500], ['success']],
+  stop:    [['thinking', 1500], ['writing', 1500], ['stopped']],
+  nap:     [['nap', 6000]],
+};
+document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => play(RUNS[b.dataset.run]));
+function step(now) {
+  if (now >= until) {
+    if (queue.length) enter(...queue.shift());
+    else if (cur === 'breathe') enter(pickIdle());
+    else enter('breathe', 4000 + Math.random() * 5000);
+  }
+}
+
+document.getElementById('perch').onclick = clickOwl;
+document.getElementById('soundOwl').onclick = clickOwl;
+
+function tick(now) {
+  const f = now / 1000 * FPS | 0;
+  cards.forEach(([c, s]) => { c.clearRect(0, 0, W, H); s.draw(c, f); });
+  step(now);
+  for (const c of [perch, soundOwl]) {
+    c.clearRect(0, 0, W, H);
+    STATES[cur].draw(c, (now - t0) / 1000 * FPS | 0);
+  }
+  nowEl.textContent = 'State: ' + cur;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

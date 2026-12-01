@@ -11,12 +11,15 @@ import { UserMessage } from "./UserMessage";
 import type { ActivePerson, QueueItem } from "../api";
 import { Inspector } from "./Inspector";
 import { JumpToLatest, ScrollOnOwnSend } from "./JumpToLatest";
+import { Mascot } from "./Mascot";
+import type { MascotSignal } from "./mascotState";
 import { UsageLine, type UsageSource } from "./UsageLine";
 
 type ThreadViewProps = {
   readonly title: string | null;
   readonly activePerson?: ActivePerson | null;
   readonly runStatus: RunStatus | null;
+  readonly mascot: MascotSignal;
   readonly elapsedMs: number | null;
   readonly usage: UsageSource | null;
   readonly loading: boolean;
@@ -38,6 +41,7 @@ export function ThreadView({
   title,
   activePerson,
   runStatus,
+  mascot,
   elapsedMs,
   usage,
   loading,
@@ -155,6 +159,7 @@ export function ThreadView({
           onDraftChange={onDraftChange}
           boundPerson={activePerson ?? null}
           restoreRef={restoreRef}
+          perch={<Mascot signal={mascot} queued={queueItems.length} />}
         />
         {showEmptyState ? <EmptyPrompts onPick={populateComposer} /> : null}
       </div>

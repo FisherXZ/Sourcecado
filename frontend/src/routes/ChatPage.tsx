@@ -26,6 +26,7 @@ import {
   createQueueCommandId,
 } from "../chat/persistedQueue";
 import { SourcecadoChatStore } from "../chat/store";
+import { mascotSignalOf } from "../chat/mascotState";
 import { runStatusOf } from "../chat/ThreadHeader";
 import { ThreadView } from "../chat/ThreadView";
 import { pickUsage, type FinalRead } from "../chat/UsageLine";
@@ -627,6 +628,7 @@ export function ChatPage({
           title={title}
           activePerson={activePerson}
           runStatus={runStatus}
+          mascot={mascotSignalOf(messages, running)}
           elapsedMs={elapsedMs}
           usage={usage}
           loading={loading}

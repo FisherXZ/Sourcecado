@@ -1,0 +1,29 @@
+/* The owl mascot. It stands on the top edge of the composer, at the right.
+   It is decoration: it takes no room in the layout. The canvas is a 40 x 34
+   pixel grid, shown at 2x, and it takes no clicks. */
+.sourcecado-mascot {
+  position: absolute;
+  right: 20px;
+  bottom: 100%;
+  width: 80px;
+  height: 68px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Only the owl's body takes a click. The empty parts of the canvas stay open
+   to the transcript behind them. */
+.sourcecado-mascot-hit {
+  position: absolute;
+  right: 40px;
+  bottom: 100%;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+}
+
+.settings-owl label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
