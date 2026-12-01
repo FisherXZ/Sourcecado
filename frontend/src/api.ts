@@ -158,18 +158,12 @@ const httpBase = (): string =>
   (import.meta as ImportMeta & { env?: { VITE_CLUB_HTTP?: string } }).env?.VITE_CLUB_HTTP ||
   "";
 
-const apiToken = (): string => {
-  const token =
-    isHosted() ? currentAccessToken() :
-    window.__CLUB_API_TOKEN__ ||
-    // Vite resolves development credentials in serve mode only. Reading a
-    // VITE_* secret here would also embed it in the production bundle.
-    (typeof __CLUB_DEV_TOKEN__ === "string" ? __CLUB_DEV_TOKEN__ : "");
-  // TEMPORARY DIAGNOSTIC (remove after the sign-in-loop debug): length only,
-  // never the token value.
-  console.log(`[apiToken] hosted=${isHosted()} len=${token.length}`);
-  return token;
-};
+const apiToken = (): string =>
+  isHosted() ? currentAccessToken() :
+  window.__CLUB_API_TOKEN__ ||
+  // Vite resolves development credentials in serve mode only. Reading a
+  // VITE_* secret here would also embed it in the production bundle.
+  (typeof __CLUB_DEV_TOKEN__ === "string" ? __CLUB_DEV_TOKEN__ : "");
 
 function wsBase(): string {
   const http = httpBase();
