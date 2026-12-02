@@ -13,7 +13,7 @@ import {
   setLastDestination,
   type SessionRow,
 } from "../api";
-import { BoardView } from "../Board";
+import { BoardView, type ContactsHandle, type ContactsPosition } from "../Board";
 import { PersonFileView } from "../PersonFile";
 import { ChatPage } from "../routes/ChatPage";
 import { moveDraft, readDraft } from "../chat/draftStorage";
@@ -40,6 +40,7 @@ export function AppShell() {
     ? window.location.hash
     : null;
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
+  const [contactsReturn, setContactsReturn] = useState<ContactsPosition | null>(null);
   const [sessions, setSessions] = useState<SessionRow[] | null>(cachedListing?.sessions || null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(cachedListing?.open_id || null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -59,6 +60,8 @@ export function AppShell() {
   const railFocusTimerRef = useRef<number | null>(null);
   const railWasOpenedRef = useRef(false);
   const searchReturnFocusRef = useRef<HTMLElement | null>(null);
+  const contactsRef = useRef<ContactsHandle>(null);
+  const shellContentRef = useRef<HTMLDivElement>(null);
   const deferDestinationPersistenceRef = useRef(
     isRootHash(window.location.hash) || Boolean(cachedChatRestoreHash),
   );
@@ -82,7 +85,13 @@ export function AppShell() {
   }
   useEffect(() => {
     const onHashChange = () => {
-      setRoute(parseHash(window.location.hash));
+      const next = parseHash(window.location.hash);
+      // The Contacts table is still mounted here, before changing the outlet.
+      if (next.kind !== "board") {
+        const position = contactsRef.current?.getPosition();
+        if (position) setContactsReturn(position);
+      }
+      setRoute(next);
       setRailOpen(false);
     };
     window.addEventListener("hashchange", onHashChange);
@@ -430,7 +439,13 @@ export function AppShell() {
       </main>
     );
   } else if (route.kind === "board") {
-    outlet = <BoardView />;
+    outlet = (
+      <BoardView
+        positionRef={contactsRef}
+        returnPosition={contactsReturn}
+        scrollContainerRef={shellContentRef}
+      />
+    );
   } else if (route.kind === "person") {
     outlet = (
       <PersonFileView personId={route.personId} followUpTaskId={route.followUpTaskId} />
@@ -503,7 +518,7 @@ export function AppShell() {
           onClick={closeRail}
         />
       )}
-      <div className="shell-content">{outlet}</div>
+      <div className="shell-content" ref={shellContentRef}>{outlet}</div>
       {bootError && (
         <div className="shell-alert" role="alert">
           <span>Couldn’t refresh conversations: {bootError}</span>

@@ -49,7 +49,8 @@ export const PersonPreview = forwardRef<PreviewHandle, {
   position?: PreviewPosition;
   /** After moving with the pager, keep focus on the same pager button. */
   initialFocus?: "previous" | "next";
-}>(function PersonPreview({ personId, onClose, position, initialFocus }, ref) {
+  preserveScrollOnFocus?: boolean;
+}>(function PersonPreview({ personId, onClose, position, initialFocus, preserveScrollOnFocus }, ref) {
   const [file, setFile] = useState<PersonFile | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -78,7 +79,7 @@ export const PersonPreview = forwardRef<PreviewHandle, {
 
   useEffect(() => {
     const step = initialFocus === "previous" ? previousButton.current : initialFocus === "next" ? nextButton.current : null;
-    (step && !step.disabled ? step : back.current)?.focus();
+    (step && !step.disabled ? step : back.current)?.focus({ preventScroll: preserveScrollOnFocus });
   }, []);
   useEffect(() => {
     if (pending) panel.current?.querySelector<HTMLElement>('[role="alertdialog"] button')?.focus();
