@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect, useImperativeHandle, useLayoutEffect, useRef, useState,
+  type ReactNode, type Ref, type RefObject,
+} from "react";
 
 import { DescriptionEditor, describeDescription } from "./DescriptionEditor";
 import { FindSavedPerson } from "./FindSavedPerson";
@@ -224,13 +227,15 @@ function ContactsTable({
   people,
   selected,
   onOpen,
+  scrollRef,
 }: {
   people: BoardPerson[];
   selected: string | null;
   onOpen: (id: string) => void;
+  scrollRef: RefObject<HTMLDivElement>;
 }) {
   return (
-    <div className="contacts-table-scroll">
+    <div className="contacts-table-scroll" ref={scrollRef}>
       <table className="contacts-table" aria-label="Contacts">
         <thead>
           <tr>
@@ -422,7 +427,19 @@ function replyStatus(result: ReplyRefreshResult): string {
 
 type PreviewStep = "previous" | "next";
 
-export function BoardView() {
+type ContactsScroll = { top: number; left: number };
+export type ContactsPosition = { personId: string | null; scroll: ContactsScroll };
+export type ContactsHandle = { getPosition: () => ContactsPosition | null };
+
+function workspaceHidden(workspace: HTMLElement | null) {
+  return workspace !== null && window.getComputedStyle(workspace).display === "none";
+}
+
+export function BoardView({ positionRef, returnPosition = null, scrollContainerRef }: {
+  positionRef?: Ref<ContactsHandle>;
+  returnPosition?: ContactsPosition | null;
+  scrollContainerRef?: RefObject<HTMLDivElement>;
+} = {}) {
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -434,10 +451,37 @@ export function BoardView() {
   const [view, setView] = useState<BoardViewMode>(initialView.view);
   const [needsAttention, setNeedsAttention] = useState(initialView.needsAttention);
   const [sort, setSort] = useState<ContactsSort>(initialView.sort);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selectedPersonId, setSelected] = useState<string | null>(null);
+  const [pendingReturn, setPendingReturn] = useState(returnPosition);
   const [previewStep, setPreviewStep] = useState<PreviewStep | undefined>();
   const preview = useRef<PreviewHandle>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const workspace = useRef<HTMLDivElement>(null);
+  const tableScroll = useRef<HTMLDivElement>(null);
+  const lastOpenedPersonId = useRef(returnPosition?.personId ?? null);
+  const lastPeopleScroll = useRef(returnPosition?.scroll ?? null);
+  const scrollBeforePreview = useRef<ContactsScroll | null>(null);
+  const scrollAfterClose = useRef<ContactsScroll | null>(null);
+  const [finderOpen, setFinderOpen] = useState(false);
+
+  function readScroll(): ContactsScroll {
+    return {
+      top: scrollContainerRef?.current?.scrollTop ?? 0,
+      left: tableScroll.current?.scrollLeft ?? 0,
+    };
+  }
+
+  function readPeopleScroll(): ContactsScroll {
+    return workspaceHidden(workspace.current) && scrollBeforePreview.current
+      ? scrollBeforePreview.current : readScroll();
+  }
+
+  function switchView(nextView: BoardViewMode) {
+    if (board && view === "contacts" && nextView === "tasks") {
+      lastPeopleScroll.current = readPeopleScroll();
+    }
+    setView(nextView);
+  }
 
   useEffect(() => {
     try {
@@ -454,23 +498,6 @@ export function BoardView() {
     setNeedsAttention(DEFAULT_CONTACTS_VIEW.needsAttention);
     setSort(DEFAULT_CONTACTS_VIEW.sort);
   }
-
-  function openPreview(id: string, step?: PreviewStep) {
-    const next = () => {
-      returnFocus.current = document.getElementById(`preview-${id}`);
-      setPreviewStep(step);
-      setSelected(id);
-    };
-    if (selected) preview.current?.navigate(next);
-    else next();
-  }
-
-  function closePreview() {
-    setSelected(null);
-    returnFocus.current?.focus();
-  }
-  const [finderOpen, setFinderOpen] = useState(false);
-
 
   useEffect(() => {
     let active = true;
@@ -541,6 +568,57 @@ export function BoardView() {
       ? person.attention_reasons.length > 0 : Boolean(person.follow_up?.needed)))
     .sort((a, b) => compareContacts(a, b, sort));
   const empty = board !== null && people.length === 0;
+  const savedPersonId = pendingReturn?.personId;
+  const returningPersonId = view === "contacts" && !selectedPersonId && savedPersonId &&
+    visibleContacts.some(person => person.person_id === savedPersonId) ? savedPersonId : null;
+  const selected = returningPersonId ?? selectedPersonId;
+
+  useImperativeHandle(positionRef, () => ({
+    getPosition: () => {
+      const scroll = board && view === "contacts" ? readPeopleScroll() : lastPeopleScroll.current;
+      return scroll ? { personId: lastOpenedPersonId.current, scroll } : null;
+    },
+  }));
+
+  useLayoutEffect(() => {
+    let scroll = scrollAfterClose.current;
+    scrollAfterClose.current = null;
+    if (board && pendingReturn && view === "contacts") {
+      if (returningPersonId) {
+        returnFocus.current = document.getElementById(`preview-${returningPersonId}`);
+        scrollBeforePreview.current = pendingReturn.scroll;
+        setSelected(returningPersonId);
+      }
+      // At narrow widths the preview replaces the table. Restore on close.
+      if (!workspaceHidden(workspace.current)) scroll = pendingReturn.scroll;
+      setPendingReturn(null);
+    }
+    const scrollContainer = scrollContainerRef?.current;
+    if (scroll && scrollContainer) scrollContainer.scrollTop = scroll.top;
+    if (scroll && tableScroll.current) tableScroll.current.scrollLeft = scroll.left;
+    if (!selected) {
+      returnFocus.current?.focus({ preventScroll: true });
+      returnFocus.current = null;
+    }
+  }, [board, pendingReturn, returningPersonId, scrollContainerRef, selected, view]);
+
+  function openPreview(id: string, step?: PreviewStep) {
+    const next = () => {
+      if (!selected) scrollBeforePreview.current = readScroll();
+      if (view === "contacts") lastOpenedPersonId.current = id;
+      returnFocus.current = document.getElementById(`preview-${id}`);
+      setPreviewStep(step);
+      setSelected(id);
+    };
+    if (selected) preview.current?.navigate(next);
+    else next();
+  }
+
+  function closePreview() {
+    if (workspaceHidden(workspace.current)) scrollAfterClose.current = scrollBeforePreview.current;
+    setSelected(null);
+  }
+
   const selectedIndex = view === "contacts" && selected
     ? visibleContacts.findIndex((person) => person.person_id === selected)
     : -1;
@@ -553,7 +631,7 @@ export function BoardView() {
 
   return (
     <main className={`route-page board-page${selected ? " has-preview" : ""}`}>
-      <div className="contacts-workspace">
+      <div className="contacts-workspace" ref={workspace}>
       <header className="contacts-titlebar">
         <div className="contacts-heading">
           <h1>Contacts</h1>
@@ -563,7 +641,7 @@ export function BoardView() {
               <span className="sr-only">{people.length === 1 ? " person" : " people"}</span>
             </span>
           ) : null}
-          <ViewSwitch active={view} onChange={setView} />
+          <ViewSwitch active={view} onChange={switchView} />
         </div>
         <div className="contacts-actions">
           {replyStatusText ? <p className="contacts-mail-result" role="status">{replyStatusText}</p> : null}
@@ -678,7 +756,12 @@ export function BoardView() {
               </>
             ) : (
               <>
-                <ContactsTable people={visibleContacts} selected={selected} onOpen={openPreview} />
+                <ContactsTable
+                  people={visibleContacts}
+                  selected={selected}
+                  onOpen={openPreview}
+                  scrollRef={tableScroll}
+                />
                 {visibleContacts.length === 0 ? (
                   <p className="contacts-filter-empty" role="status">
                     {contactQuery.trim()
@@ -705,6 +788,7 @@ export function BoardView() {
           onClose={closePreview}
           position={position}
           initialFocus={previewStep}
+          preserveScrollOnFocus={returningPersonId !== null}
         />
       ) : null}
     </main>

@@ -1,10 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BoardView } from "../src/Board";
 import { PersonFileView } from "../src/PersonFile";
-import { parseHash } from "../src/app/route";
+import { AppShell } from "../src/app/AppShell";
 import { claim, livingBrief } from "./livingBrief";
 
 const api = vi.hoisted(() => ({
@@ -28,6 +27,12 @@ vi.mock("../src/api", async (importOriginal) => ({
   attachPersonMeeting: api.attachPersonMeeting,
   attachPersonDriveEvidence: api.attachPersonDriveEvidence,
   getBoard: api.getBoard,
+  getInbox: async () => ({ items: [] }),
+  getMemoryBacklog: async () => ({ needs_review: 0 }),
+  getQuarantinedEffects: async () => [],
+  getSessions: async () => ({ sessions: [], open_id: null }),
+  getSettings: async () => ({ gmail: { email: null }, persona: { name: "Sourcecado" } }),
+  getSkills: async () => ({ skills: [] }),
   savePersonHandoff: api.savePersonHandoff,
   getPerson: api.getPerson,
   openPersonSourcingChat: api.openPersonSourcingChat,
@@ -37,6 +42,7 @@ vi.mock("../src/api", async (importOriginal) => ({
   revertPerson: api.revertPerson,
   searchPersonDriveEvidence: api.searchPersonDriveEvidence,
   setPersonSequence: api.setPersonSequence,
+  setLastDestination: async () => {},
 }));
 
 describe("Contacts and person-file routes", () => {
@@ -459,23 +465,6 @@ describe("Contacts and person-file routes", () => {
   });
 
   it("shows the new status in Contacts after changing it in the Person File and navigating back", async () => {
-    // A hash router that mirrors AppShell's single mutually-exclusive outlet:
-    // Contacts and the Person File are never mounted at the same time, so
-    // navigating back remounts Contacts and it refetches.
-    function HashRouter() {
-      const [route, setRoute] = useState(() => parseHash(window.location.hash));
-      useEffect(() => {
-        const onHashChange = () => setRoute(parseHash(window.location.hash));
-        window.addEventListener("hashchange", onHashChange);
-        return () => window.removeEventListener("hashchange", onHashChange);
-      }, []);
-      return route.kind === "person" ? (
-        <PersonFileView personId={route.personId} />
-      ) : (
-        <BoardView />
-      );
-    }
-
     const alyssa = {
       person_id: "person one",
       first_name: "Alyssa",
@@ -495,8 +484,8 @@ describe("Contacts and person-file routes", () => {
       return { person: { person_id: "person one", sequence_state: "in_conversation" } };
     });
 
-    window.location.hash = "#/board";
-    render(<HashRouter />);
+    window.history.replaceState(null, "", "#/board");
+    const { container } = render(<AppShell />);
 
     // Start on Contacts: Alyssa is Open.
     const openFilters = await screen.findByRole("group", {
@@ -507,10 +496,14 @@ describe("Contacts and person-file routes", () => {
       within(openFilters).getByRole("button", { name: "In conversation 0" }),
     ).toBeInTheDocument();
 
-    // Navigate into her Person File the way a director does: open the row.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search contacts" }), { target: { value: "Alyssa" } });
     fireEvent.click(screen.getByRole("button", { name: "Preview Alyssa Lee" }));
+    const shell = container.querySelector<HTMLElement>(".shell-content")!;
+    shell.scrollTop = 620;
+    container.querySelector<HTMLElement>(".contacts-table-scroll")!.scrollLeft = 180;
     fireEvent.click(await screen.findByRole("link", { name: "Open person file" }));
     await screen.findByRole("heading", { level: 1, name: "Alyssa Lee" });
+    shell.scrollTop = 0;
 
     // Change the status in the Person File.
     fireEvent.click(screen.getByRole("button", { name: "Sequence state: Open" }));
@@ -519,8 +512,6 @@ describe("Contacts and person-file routes", () => {
       expect(api.setPersonSequence).toHaveBeenCalledWith("person one", "in_conversation"),
     );
 
-    // Navigate back to Contacts through the real back link — no event is
-    // dispatched here by the test; the remount alone must refresh the view.
     fireEvent.click(screen.getByRole("link", { name: "Back to Contacts" }));
 
     const updatedFilters = await screen.findByRole("group", {
@@ -532,7 +523,79 @@ describe("Contacts and person-file routes", () => {
       ).toBeInTheDocument(),
     );
     expect(within(updatedFilters).getByRole("button", { name: "Open 0" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Alyssa Lee/ })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search contacts" })).toHaveValue("Alyssa");
+    expect(screen.getByRole("row", { name: "Preview person Alyssa Lee" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("region", { name: "Person preview" })).toBeInTheDocument();
+    expect(shell.scrollTop).toBe(620);
+    expect(container.querySelector<HTMLElement>(".contacts-table-scroll")!.scrollLeft).toBe(180);
+  });
+
+  it("restores the Contacts table after closing a returned preview on a narrow screen", async () => {
+    window.history.replaceState(null, "", "#/board");
+    // jsdom cannot evaluate viewport media queries; apply the narrow layout rule directly.
+    const style = document.createElement("style");
+    style.textContent = ".board-page.has-preview > .contacts-workspace { display: none; }";
+    document.head.append(style);
+    try {
+      const { container } = render(<AppShell />);
+      const shell = container.querySelector<HTMLElement>(".shell-content")!;
+      const row = await screen.findByRole("button", { name: "Preview Alyssa Lee" });
+      shell.scrollTop = 460;
+      container.querySelector<HTMLElement>(".contacts-table-scroll")!.scrollLeft = 120;
+      fireEvent.click(row);
+      shell.scrollTop = 0;
+      container.querySelector<HTMLElement>(".contacts-table-scroll")!.scrollLeft = 0;
+      fireEvent.click(screen.getByRole("link", { name: "Open person file" }));
+      await screen.findByRole("heading", { level: 1, name: "Alyssa Lee" });
+
+      window.history.back();
+      const close = await screen.findByRole("button", { name: "Close preview" });
+      expect(shell.scrollTop).toBe(0);
+      fireEvent.click(close);
+      expect(await screen.findByRole("button", { name: "Preview Alyssa Lee" })).toHaveFocus();
+      expect(shell.scrollTop).toBe(460);
+      expect(container.querySelector<HTMLElement>(".contacts-table-scroll")!.scrollLeft).toBe(120);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it.each(["People", "Tasks"])("remembers the last preview after leaving Contacts on %s", async (view) => {
+    api.getBoard.mockResolvedValue({
+      open: [
+        { person_id: "person one", first_name: "Alyssa", last_name: "Lee", sequence_state: "open" },
+        { person_id: "person two", first_name: "Jordan", last_name: "Reyes", sequence_state: "open" },
+      ],
+      in_conversation: [],
+      done: [],
+    });
+    window.history.replaceState(null, "", "#/board");
+    const { container } = render(<AppShell />);
+
+    const alyssa = await screen.findByRole("button", { name: "Preview Alyssa Lee" });
+    expect(screen.queryByRole("region", { name: "Person preview" })).not.toBeInTheDocument();
+    fireEvent.click(alyssa);
+    fireEvent.click(screen.getByRole("button", { name: "Next person" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    const shell = container.querySelector<HTMLElement>(".shell-content")!;
+    shell.scrollTop = 540;
+    if (view === "Tasks") {
+      fireEvent.click(screen.getByRole("button", { name: "Tasks", exact: true }));
+    }
+
+    fireEvent.click(screen.getByRole("link", { name: "Skills", exact: true }));
+    await screen.findByRole("heading", { name: "Skills", level: 1 });
+    shell.scrollTop = 0;
+    fireEvent.click(screen.getByRole("link", { name: "Contacts", exact: true }));
+    if (view === "Tasks") {
+      await screen.findByRole("heading", { name: "Open tasks" });
+      fireEvent.click(screen.getByRole("button", { name: "People", exact: true }));
+    }
+
+    expect(await screen.findByRole("row", { name: "Preview person Jordan Reyes" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("region", { name: "Person preview" })).toBeInTheDocument();
+    expect(api.getPerson).toHaveBeenLastCalledWith("person two");
+    expect(shell.scrollTop).toBe(540);
   });
 
   it("can inspect and revert a prior person-file version", async () => {
